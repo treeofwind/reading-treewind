@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
@@ -26,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -120,16 +120,36 @@ fun WindTreeRoot(
         }
     }
 
-    // Jump straight to Discover when receiving a Bilibili share intent
-    LaunchedEffect(sharedText) {
-        if (!sharedText.isNullOrBlank()) {
-            navController.navigate(TopTab.DISCOVER.route) {
+    fun navigateToTab(tab: TopTab) {
+        if (currentDestination?.route == tab.route) return
+        if (tab == TopTab.BOOKSHELF) {
+            val popped = navController.popBackStack(TopTab.BOOKSHELF.route, inclusive = false)
+            if (!popped) {
+                navController.navigate(TopTab.BOOKSHELF.route) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
+            }
+        } else {
+            navController.navigate(tab.route) {
+                popUpTo(TopTab.BOOKSHELF.route) {
+                    saveState = false
+                }
                 launchSingleTop = true
+                restoreState = false
             }
         }
     }
 
+    // Jump straight to Discover when receiving a Bilibili share intent
+    LaunchedEffect(sharedText) {
+        if (!sharedText.isNullOrBlank()) {
+            navigateToTab(TopTab.DISCOVER)
+        }
+    }
+
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (isTopLevel) {
                 Column {
@@ -153,15 +173,7 @@ fun WindTreeRoot(
                             val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true
                             NavigationBarItem(
                                 selected = selected,
-                                onClick = {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(navController.graph.findStartDestination().id) {
-                                            saveState = true
-                                        }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                },
+                                onClick = { navigateToTab(tab) },
                                 icon = { Icon(tab.icon, contentDescription = tab.label) },
                                 label = { Text(tab.label) }
                             )
@@ -171,7 +183,7 @@ fun WindTreeRoot(
             }
         }
     ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
+        Box(modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())) {
             NavHost(
                 navController = navController,
                 startDestination = TopTab.BOOKSHELF.route
@@ -187,7 +199,7 @@ fun WindTreeRoot(
                                 openEbookReader(book.id)
                             }
                         },
-                        onImportBilibiliClick = { navController.navigate(TopTab.DISCOVER.route) },
+                        onImportBilibiliClick = { navigateToTab(TopTab.DISCOVER) },
                         onImportLocalBookClick = {
                             bookPickerLauncher.launch(
                                 arrayOf("text/plain", "application/epub+zip", "application/octet-stream", "*/*")
@@ -253,11 +265,7 @@ fun WindTreeRoot(
                                 libraryRepository = container.libraryRepository,
                                 transcriptManager = container.transcriptManager,
                                 onSeekTo = onSeek,
-                                onOpenSettings = {
-                                    navController.navigate(TopTab.SETTINGS.route) {
-                                        launchSingleTop = true
-                                    }
-                                },
+                                onOpenSettings = { navigateToTab(TopTab.SETTINGS) },
                                 onShowToast = { msg ->
                                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                 }
