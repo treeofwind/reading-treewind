@@ -1,0 +1,2 @@
+-keep class com.windtree.app.data.** { *; }
+-keepattributes *Annotation*, Signature, InnerClasses
