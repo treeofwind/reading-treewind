@@ -2,6 +2,8 @@ package com.windtree.app.ui.reader
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +37,7 @@ import com.windtree.app.data.model.TtsEngineType
 import com.windtree.app.tts.TtsPlaybackState
 import com.windtree.app.util.Formatters
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TtsControlBar(
     state: TtsPlaybackState,
@@ -96,9 +99,9 @@ fun TtsControlBar(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 TtsEngineType.entries.forEach { type ->
                     FilterChip(
@@ -111,7 +114,9 @@ fun TtsControlBar(
                                     TtsEngineType.EDGE_TTS -> "Edge人声"
                                     TtsEngineType.CUSTOM_API -> "自定义API"
                                 },
-                                style = MaterialTheme.typography.labelSmall
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     )
@@ -120,14 +125,18 @@ fun TtsControlBar(
                     Text(
                         text = Formatters.formatDuration(rem),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
                 }
             }
 
             if (showTimerRow) {
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     listOf(0 to "关闭", 15 to "15分", 30 to "30分", 60 to "60分").forEach { (mins, label) ->
                         FilterChip(
                             selected = (mins == 0 && state.sleepTimerRemainingMs == null),
@@ -135,7 +144,7 @@ fun TtsControlBar(
                                 onSetSleepMinutes(mins)
                                 showTimerRow = false
                             },
-                            label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            label = { Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false) }
                         )
                     }
                 }

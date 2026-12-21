@@ -71,6 +71,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,6 +120,7 @@ fun EbookReaderScreen(
     var currentChapterIndex by remember { mutableIntStateOf(initialChapterIndex ?: 0) }
     var initializedChapter by remember { mutableStateOf(false) }
     var chapterText by remember { mutableStateOf<String?>(null) }
+    var pendingScrollItemIndex by remember { mutableStateOf<Int?>(null) }
     var showOverlay by remember { mutableStateOf(false) }
 
     var showTocSheet by remember { mutableStateOf(false) }
@@ -147,7 +150,14 @@ fun EbookReaderScreen(
     // Initialize chapter from saved DB progress
     LaunchedEffect(book, chapters) {
         if (!initializedChapter && book != null && chapters.isNotEmpty()) {
-            currentChapterIndex = (initialChapterIndex ?: book!!.currentItemIndex).coerceIn(0, chapters.lastIndex)
+            val startCh = (initialChapterIndex ?: book!!.currentItemIndex).coerceIn(0, chapters.lastIndex)
+            currentChapterIndex = startCh
+            // Restore saved paragraph position only when reopening the saved chapter
+            pendingScrollItemIndex = if (initialChapterIndex == null || initialChapterIndex == book!!.currentItemIndex) {
+                book!!.currentPositionMs.toInt().coerceAtLeast(0)
+            } else {
+                0
+            }
             initializedChapter = true
         }
     }
@@ -160,13 +170,15 @@ fun EbookReaderScreen(
         chapterText = null
         val content = libraryRepository.getChapterContent(ch.id).orEmpty()
         chapterText = content
+        val paraCount = content.split(Regex("\n+")).count { it.isNotBlank() }.coerceAtLeast(1)
+        val initialPos = (pendingScrollItemIndex ?: 0).coerceIn(0, paraCount)
         libraryRepository.saveProgress(
             bookId = bookId,
             itemId = ch.id,
             itemIndex = ch.itemIndex,
             itemTitle = ch.title,
-            positionMs = ch.lastPositionMs.coerceAtMost(content.length.toLong()),
-            durationMs = content.length.toLong().coerceAtLeast(1L),
+            positionMs = initialPos.toLong(),
+            durationMs = paraCount.toLong(),
             recordHistory = true
         )
     }
@@ -186,10 +198,54 @@ fun EbookReaderScreen(
 
     val listState = rememberLazyListState()
 
+    fun switchChapter(targetIndex: Int, scrollToItem: Int = 0) {
+        if (chapters.isEmpty()) return
+        val clamped = targetIndex.coerceIn(0, chapters.lastIndex)
+        pendingScrollItemIndex = scrollToItem.coerceAtLeast(0)
+        if (clamped == currentChapterIndex) {
+            scope.launch {
+                listState.scrollToItem(scrollToItem.coerceIn(0, paragraphs.size))
+            }
+        } else {
+            currentChapterIndex = clamped
+        }
+    }
+
+    // Reset or restore LazyColumn scroll position whenever a chapter finishes loading
+    LaunchedEffect(currentChapter?.id, chapterText) {
+        if (chapterText == null) return@LaunchedEffect
+        val target = (pendingScrollItemIndex ?: 0).coerceIn(0, paragraphs.size)
+        pendingScrollItemIndex = null
+        listState.scrollToItem(target)
+    }
+
+    // Continuously persist reading paragraph progress while scrolling
+    LaunchedEffect(currentChapter?.id, paragraphs.size, settings.pageTurnMode) {
+        if (settings.pageTurnMode != PageTurnMode.SCROLL) return@LaunchedEffect
+        val ch = currentChapter ?: return@LaunchedEffect
+        if (paragraphs.isEmpty()) return@LaunchedEffect
+        snapshotFlow { listState.firstVisibleItemIndex }
+            .distinctUntilChanged()
+            .collect { visibleIdx ->
+                delay(600L)
+                libraryRepository.saveProgress(
+                    bookId = bookId,
+                    itemId = ch.id,
+                    itemIndex = ch.itemIndex,
+                    itemTitle = ch.title,
+                    positionMs = visibleIdx.toLong(),
+                    durationMs = paragraphs.size.toLong().coerceAtLeast(1L),
+                    recordHistory = false
+                )
+            }
+    }
+
     // Auto-follow chapter switches when TTS advances to the next chapter
     LaunchedEffect(activeTtsChapterIndex, isTtsReadingThisBook) {
         if (isTtsReadingThisBook && activeTtsChapterIndex != null && activeTtsChapterIndex in chapters.indices) {
-            currentChapterIndex = activeTtsChapterIndex
+            if (activeTtsChapterIndex != currentChapterIndex) {
+                switchChapter(activeTtsChapterIndex, scrollToItem = 0)
+            }
         }
     }
 
@@ -281,12 +337,12 @@ fun EbookReaderScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         OutlinedButton(
-                            onClick = { if (currentChapterIndex > 0) currentChapterIndex-- },
+                            onClick = { if (currentChapterIndex > 0) switchChapter(currentChapterIndex - 1, 0) },
                             enabled = currentChapterIndex > 0
                         ) { Text("上一章") }
 
                         Button(
-                            onClick = { if (currentChapterIndex + 1 < chapters.size) currentChapterIndex++ },
+                            onClick = { if (currentChapterIndex + 1 < chapters.size) switchChapter(currentChapterIndex + 1, 0) },
                             enabled = currentChapterIndex + 1 < chapters.size
                         ) { Text("下一章") }
                     }
@@ -359,7 +415,7 @@ fun EbookReaderScreen(
                                         if (pagerState.currentPage > 0) {
                                             pagerState.animateScrollToPage(pagerState.currentPage - 1)
                                         } else if (currentChapterIndex > 0) {
-                                            currentChapterIndex--
+                                            switchChapter(currentChapterIndex - 1, 0)
                                         }
                                     }
                                 }
@@ -385,7 +441,7 @@ fun EbookReaderScreen(
                                         if (pagerState.currentPage + 1 < pages.size) {
                                             pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                         } else if (currentChapterIndex + 1 < chapters.size) {
-                                            currentChapterIndex++
+                                            switchChapter(currentChapterIndex + 1, 0)
                                         }
                                     }
                                 }
@@ -496,7 +552,11 @@ fun EbookReaderScreen(
                 shadowElevation = 8.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(
+                    modifier = Modifier
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                ) {
                     // Quick chapter slider
                     if (chapters.size > 1) {
                         Row(
@@ -504,17 +564,17 @@ fun EbookReaderScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             TextButton(
-                                onClick = { if (currentChapterIndex > 0) currentChapterIndex-- },
+                                onClick = { if (currentChapterIndex > 0) switchChapter(currentChapterIndex - 1, 0) },
                                 enabled = currentChapterIndex > 0
                             ) { Text("上一章") }
                             Slider(
                                 value = currentChapterIndex.toFloat(),
-                                onValueChange = { currentChapterIndex = it.toInt().coerceIn(0, chapters.lastIndex) },
+                                onValueChange = { switchChapter(it.toInt(), 0) },
                                 valueRange = 0f..chapters.lastIndex.toFloat(),
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(
-                                onClick = { if (currentChapterIndex + 1 < chapters.size) currentChapterIndex++ },
+                                onClick = { if (currentChapterIndex + 1 < chapters.size) switchChapter(currentChapterIndex + 1, 0) },
                                 enabled = currentChapterIndex + 1 < chapters.size
                             ) { Text("下一章") }
                         }
@@ -563,8 +623,15 @@ fun EbookReaderScreen(
             }
             if (reversed) filtered.reversed() else filtered
         }
+        val tocListState = rememberLazyListState(
+            initialFirstVisibleItemIndex = (currentChapterIndex - 3).coerceAtLeast(0)
+        )
         ModalBottomSheet(onDismissRequest = { showTocSheet = false }) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -585,6 +652,7 @@ fun EbookReaderScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(
+                    state = tocListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(420.dp),
@@ -602,7 +670,7 @@ fun EbookReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    currentChapterIndex = ch.itemIndex
+                                    switchChapter(ch.itemIndex, 0)
                                     showTocSheet = false
                                 }
                                 .padding(vertical = 12.dp, horizontal = 6.dp)
@@ -747,7 +815,7 @@ fun EbookReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    currentChapterIndex = hit.itemIndex
+                                    switchChapter(hit.itemIndex, 0)
                                     showSearchSheet = false
                                 }
                         ) {
@@ -824,7 +892,7 @@ fun EbookReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    currentChapterIndex = bm.itemIndex.coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
+                                    switchChapter(bm.itemIndex, bm.positionMs.toInt())
                                     showBookmarksSheet = false
                                 }
                         ) {

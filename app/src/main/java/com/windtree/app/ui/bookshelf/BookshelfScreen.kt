@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +74,7 @@ enum class ShelfFilter(val label: String) {
     EBOOK("本地电子书")
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun BookshelfScreen(
     libraryRepository: LibraryRepository,
@@ -185,15 +187,16 @@ fun BookshelfScreen(
             }
 
             item {
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ShelfFilter.entries.forEach { item ->
                         FilterChip(
                             selected = filter == item,
                             onClick = { filter = item },
-                            label = { Text(item.label) }
+                            label = { Text(item.label, maxLines = 1, softWrap = false) }
                         )
                     }
                 }

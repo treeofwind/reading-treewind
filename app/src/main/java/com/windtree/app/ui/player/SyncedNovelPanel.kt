@@ -94,7 +94,7 @@ fun SyncedNovelPanel(
     // Pause auto-follow when user drags manually to read freely like a novel
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress && autoFollow) {
-            // Keep smooth manual reading possible
+            autoFollow = false
         }
     }
 

@@ -45,6 +45,7 @@ import com.windtree.app.ui.reader.EbookReaderScreen
 import com.windtree.app.ui.reader.MiniTtsBar
 import com.windtree.app.ui.reader.TtsControlBar
 import com.windtree.app.ui.settings.AppUpdateDialog
+import com.windtree.app.ui.settings.CacheManagerScreen
 import com.windtree.app.ui.settings.SettingsScreen
 import kotlinx.coroutines.launch
 
@@ -235,7 +236,18 @@ fun WindTreeRoot(
                         libraryRepository = container.libraryRepository,
                         bilibiliAuthManager = container.bilibiliAuthManager,
                         bilibiliWbiSigner = container.bilibiliWbiSigner,
-                        appUpdater = container.appUpdater
+                        appUpdater = container.appUpdater,
+                        onOpenCacheManager = { navController.navigate("cache_manager") }
+                    )
+                }
+                composable("cache_manager") {
+                    CacheManagerScreen(
+                        libraryRepository = container.libraryRepository,
+                        cacheManager = container.audioCacheManager,
+                        onBack = { navController.popBackStack() },
+                        onOpenAudioEpisode = { bookId, epIdx ->
+                            openAudioPlayer(bookId, epIdx)
+                        }
                     )
                 }
                 composable(
@@ -258,6 +270,7 @@ fun WindTreeRoot(
                         libraryRepository = container.libraryRepository,
                         settingsRepository = container.settingsRepository,
                         onBack = { navController.popBackStack() },
+                        onOpenCacheManager = { navController.navigate("cache_manager") },
                         transcriptPanel = { activeItem, currentPosMs, onSeek ->
                             SyncedNovelPanel(
                                 item = activeItem,

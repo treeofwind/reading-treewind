@@ -97,6 +97,9 @@ interface BookItemDao {
 
     @Query("SELECT * FROM book_items WHERE cacheStatus = 'CACHED'")
     suspend fun getAllCachedItems(): List<BookItemEntity>
+
+    @Query("SELECT * FROM book_items WHERE cacheStatus IN ('CACHED', 'DOWNLOADING', 'FAILED') ORDER BY bookId ASC, itemIndex ASC")
+    fun observeManagedCacheItems(): Flow<List<BookItemEntity>>
 }
 
 @Dao

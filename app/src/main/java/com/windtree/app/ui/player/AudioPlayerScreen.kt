@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +14,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -95,7 +99,7 @@ import java.util.Locale
 private val SPEED_PRESETS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.5f)
 private val SLEEP_PRESETS = listOf(15, 30, 45, 60, 90)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AudioPlayerScreen(
     bookId: String,
@@ -106,6 +110,7 @@ fun AudioPlayerScreen(
     libraryRepository: LibraryRepository,
     settingsRepository: SettingsRepository,
     onBack: () -> Unit,
+    onOpenCacheManager: () -> Unit = {},
     transcriptPanel: (@Composable (item: BookItemEntity, currentPositionMs: Long, onSeekTo: (Long) -> Unit) -> Unit)? = null
 ) {
     val playerState by playerController.state.collectAsState()
@@ -449,7 +454,12 @@ fun AudioPlayerScreen(
     // --- Speed BottomSheet ---
     if (showSpeedSheet) {
         ModalBottomSheet(onDismissRequest = { showSpeedSheet = false }) {
-            Column(modifier = Modifier.padding(20.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
                 Text(
                     "播放倍速：${String.format(Locale.US, "%.2fx", playerState.playbackSpeed)}",
                     style = MaterialTheme.typography.titleMedium
@@ -461,39 +471,48 @@ fun AudioPlayerScreen(
                     valueRange = 0.5f..3.0f
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     SPEED_PRESETS.forEach { spd ->
                         FilterChip(
                             selected = kotlin.math.abs(playerState.playbackSpeed - spd) < 0.04f,
                             onClick = { playerController.setPlaybackSpeed(spd) },
-                            label = { Text("${spd}x") }
+                            label = { Text("${spd}x", maxLines = 1, softWrap = false) }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
 
     // --- Sleep Timer BottomSheet ---
     if (showSleepSheet) {
+        var customMinutesInput by remember { mutableStateOf("") }
         ModalBottomSheet(onDismissRequest = { showSleepSheet = false }) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("定时关闭", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     FilterChip(
                         selected = playerState.sleepTimerRemainingMs == null && !playerState.sleepAfterCurrentEpisode,
                         onClick = {
                             playerController.setSleepTimerMinutes(0)
                             showSleepSheet = false
                         },
-                        label = { Text("关闭定时") }
+                        label = { Text("关闭定时", maxLines = 1, softWrap = false) }
                     )
                     FilterChip(
                         selected = playerState.sleepAfterCurrentEpisode,
@@ -501,10 +520,8 @@ fun AudioPlayerScreen(
                             playerController.setSleepAfterCurrentEpisode(true)
                             showSleepSheet = false
                         },
-                        label = { Text("播完本集停止") }
+                        label = { Text("播完本集停止", maxLines = 1, softWrap = false) }
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SLEEP_PRESETS.forEach { mins ->
                         FilterChip(
                             selected = false,
@@ -512,11 +529,35 @@ fun AudioPlayerScreen(
                                 playerController.setSleepTimerMinutes(mins)
                                 showSleepSheet = false
                             },
-                            label = { Text("${mins}分钟") }
+                            label = { Text("${mins}分钟", maxLines = 1, softWrap = false) }
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = customMinutesInput,
+                        onValueChange = { s -> customMinutesInput = s.filter { it.isDigit() }.take(3) },
+                        placeholder = { Text("自定义分钟（如 25）") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                    Button(
+                        enabled = (customMinutesInput.toIntOrNull() ?: 0) > 0,
+                        onClick = {
+                            val mins = customMinutesInput.toIntOrNull() ?: return@Button
+                            playerController.setSleepTimerMinutes(mins)
+                            showSleepSheet = false
+                        }
+                    ) {
+                        Text("确定")
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
             }
         }
     }
@@ -532,21 +573,35 @@ fun AudioPlayerScreen(
             if (reversed) base.reversed() else base
         }
 
+        val epListState = rememberLazyListState(
+            initialFirstVisibleItemIndex = (playerState.currentIndex - 2).coerceAtLeast(0)
+        )
+
         ModalBottomSheet(onDismissRequest = { showEpisodesSheet = false }) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Column(
+                modifier = Modifier
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("选集目录（共 ${dbItems.size} 集）", style = MaterialTheme.typography.titleMedium)
-                    Row {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = {
                             val nextFive = dbItems.drop(playerState.currentIndex).take(5)
                             cacheManager.enqueueBatchDownload(nextFive)
                             scope.launch { snackbarHostState.showSnackbar("已加入后续 ${nextFive.size} 集离线缓存队列") }
                         }) {
                             Text("缓存后5集")
+                        }
+                        TextButton(onClick = {
+                            showEpisodesSheet = false
+                            onOpenCacheManager()
+                        }) {
+                            Text("缓存管理")
                         }
                         IconButton(onClick = { reversed = !reversed }) {
                             Icon(Icons.Default.SwapVert, contentDescription = "正序/倒序")
@@ -563,6 +618,7 @@ fun AudioPlayerScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 LazyColumn(
+                    state = epListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(400.dp),
@@ -829,6 +885,6 @@ private fun PlayerToolAction(
     ) {
         Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp))
         Spacer(modifier = Modifier.height(3.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall)
+        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
     }
 }

@@ -267,7 +267,10 @@ fun DiscoverScreen(
                     }
 
                     if (searchResults.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             SEARCH_ORDERS.forEach { (key, label) ->
                                 FilterChip(
                                     selected = searchOrder == key,
@@ -275,7 +278,7 @@ fun DiscoverScreen(
                                         searchOrder = key
                                         executeSearch(searchQuery, key)
                                     },
-                                    label = { Text(label) }
+                                    label = { Text(label, maxLines = 1, softWrap = false) }
                                 )
                             }
                         }

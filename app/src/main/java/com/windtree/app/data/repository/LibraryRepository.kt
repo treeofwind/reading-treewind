@@ -27,6 +27,7 @@ class LibraryRepository(private val db: WindTreeDatabase) {
     fun observeLastOpenedBook(): Flow<BookEntity?> = bookDao.observeLastOpenedBook()
     fun observeBookItems(bookId: String): Flow<List<BookItemEntity>> = itemDao.observeItems(bookId)
     fun observeBookItem(itemId: String): Flow<BookItemEntity?> = itemDao.observeItem(itemId)
+    fun observeManagedCacheItems(): Flow<List<BookItemEntity>> = itemDao.observeManagedCacheItems()
     fun observeTranscript(itemId: String): Flow<List<TranscriptSegmentEntity>> =
         transcriptDao.observeSegments(itemId)
     fun observeBookmarks(bookId: String): Flow<List<BookmarkEntity>> =
@@ -220,6 +221,16 @@ class LibraryRepository(private val db: WindTreeDatabase) {
         items.forEach { item ->
             item.localAudioPath?.let { runCatching { File(it).delete() } }
             itemDao.updateCacheStatus(item.id, null, CacheStatus.NONE.name)
+        }
+    }
+
+    suspend fun clearBookCachedAudio(bookId: String) {
+        val items = itemDao.getItems(bookId)
+        items.forEach { item ->
+            if (!item.localAudioPath.isNullOrBlank() || item.cacheStatus != CacheStatus.NONE.name) {
+                item.localAudioPath?.let { runCatching { File(it).delete() } }
+                itemDao.updateCacheStatus(item.id, null, CacheStatus.NONE.name)
+            }
         }
     }
 }

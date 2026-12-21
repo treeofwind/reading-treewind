@@ -104,7 +104,8 @@ fun SettingsScreen(
     libraryRepository: LibraryRepository,
     bilibiliAuthManager: BilibiliAuthManager,
     bilibiliWbiSigner: BilibiliWbiSigner,
-    appUpdater: AppUpdater
+    appUpdater: AppUpdater,
+    onOpenCacheManager: () -> Unit = {}
 ) {
     val settings by settingsRepository.settingsFlow.collectAsState(initial = AppSettings())
     val updateState by appUpdater.state.collectAsState()
@@ -548,15 +549,16 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("已缓存音频：${Formatters.formatFileSize(cachedBytes)}")
-                        OutlinedButton(onClick = {
-                            scope.launch {
-                                libraryRepository.clearAllCachedAudio()
-                                cachedBytes = 0L
-                                snackbarHostState.showSnackbar("已清理离线音频缓存")
-                            }
-                        }) {
-                            Text("清理缓存")
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("离线音频缓存：${Formatters.formatFileSize(cachedBytes)}")
+                            Text(
+                                "可按作品/分集查看、重试下载或精细清理",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Button(onClick = onOpenCacheManager) {
+                            Text("缓存管理")
                         }
                     }
                 }
