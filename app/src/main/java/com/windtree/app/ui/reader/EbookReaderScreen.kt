@@ -78,6 +78,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -114,6 +116,7 @@ fun EbookReaderScreen(
     val settings by settingsRepository.settingsFlow.collectAsState(initial = AppSettings())
 
     val context = LocalContext.current
+    val view = LocalView.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -128,6 +131,21 @@ fun EbookReaderScreen(
     var showSearchSheet by remember { mutableStateOf(false) }
     var showBookmarksSheet by remember { mutableStateOf(false) }
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
+
+    // Sync status bar icon dark/light contrast with the selected reader background theme
+    val isLightReaderBg = settings.readerTheme != ReaderTheme.DARK_NIGHT && settings.readerTheme != ReaderTheme.OLED_BLACK
+    DisposableEffect(isLightReaderBg) {
+        val window = (context as? Activity)?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
+        val prevLightStatus = controller?.isAppearanceLightStatusBars
+        val prevLightNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = isLightReaderBg
+        controller?.isAppearanceLightNavigationBars = isLightReaderBg
+        onDispose {
+            if (prevLightStatus != null) controller.isAppearanceLightStatusBars = prevLightStatus
+            if (prevLightNav != null) controller.isAppearanceLightNavigationBars = prevLightNav
+        }
+    }
 
     // Apply custom reader brightness safely and restore on exit
     DisposableEffect(settings.readerBrightness) {
@@ -183,11 +201,17 @@ fun EbookReaderScreen(
         )
     }
 
-    val paragraphs = remember(chapterText) {
-        chapterText.orEmpty()
+    val paragraphs = remember(chapterText, currentChapter?.title) {
+        val raw = chapterText.orEmpty()
             .split(Regex("\n+"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+        val chTitle = currentChapter?.title?.trim().orEmpty()
+        if (raw.size > 1 && chTitle.isNotEmpty() && raw.first() == chTitle) {
+            raw.drop(1)
+        } else {
+            raw
+        }
     }
 
     val theme = settings.readerTheme

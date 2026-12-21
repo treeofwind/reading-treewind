@@ -92,11 +92,13 @@ class EdgeTtsEngine(
                     "&Sec-MS-GEC=$gec" +
                     "&Sec-MS-GEC-Version=1-$CHROMIUM_FULL_VERSION"
 
+            val muid = UUID.randomUUID().toString().replace("-", "").uppercase(Locale.US)
             val req = Request.Builder()
                 .url(url)
                 .header("Pragma", "no-cache")
                 .header("Cache-Control", "no-cache")
                 .header("Origin", "chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold")
+                .header("Cookie", "muid=$muid;")
                 .header(
                     "User-Agent",
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0"

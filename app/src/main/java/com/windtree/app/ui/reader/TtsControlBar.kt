@@ -72,7 +72,7 @@ fun TtsControlBar(
                         text = state.errorMessage ?: state.chapterTitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (state.errorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = if (state.errorMessage != null) 3 else 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
