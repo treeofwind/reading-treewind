@@ -17,6 +17,7 @@ local.properties
 Thumbs.db
 
 # Signing keystores & secrets (never commit!)
+keystore/
 *.jks
 *.keystore
 keystore.properties
