@@ -9,7 +9,7 @@ on:
       tag_name:
         description: "Release tag (e.g. v1.0.1)"
         required: true
-        default: "v1.0.0"
+        default: "v1.0.1"
 
 permissions:
   contents: write
@@ -29,6 +29,17 @@ jobs:
           java-version: "21"
           cache: gradle
 
+      - name: Set up Android SDK & accept licenses
+        shell: bash
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
@@ -38,7 +49,7 @@ jobs:
         run: |
           RAW_TAG="${{ github.event.inputs.tag_name || github.ref_name }}"
           VERSION_NAME="${RAW_TAG#v}"
-          VERSION_CODE=$(date +%Y%m%d%H)
+          VERSION_CODE=$(date +%y%m%d%H)
           echo "tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -58,7 +69,7 @@ jobs:
           fi
 
       - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build signed APK
         env:
@@ -71,13 +82,13 @@ jobs:
             ./gradlew :app:assembleRelease \
               -PWINDTREE_VERSION_NAME="${{ steps.ver.outputs.version_name }}" \
               -PWINDTREE_VERSION_CODE="${{ steps.ver.outputs.version_code }}" \
-              --no-daemon
+              --no-daemon --stacktrace
             cp app/build/outputs/apk/release/app-release.apk "WindTree-${{ steps.ver.outputs.tag }}.apk"
           else
             ./gradlew :app:assembleDebug \
               -PWINDTREE_VERSION_NAME="${{ steps.ver.outputs.version_name }}" \
               -PWINDTREE_VERSION_CODE="${{ steps.ver.outputs.version_code }}" \
-              --no-daemon
+              --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk "WindTree-${{ steps.ver.outputs.tag }}.apk"
           fi
 
