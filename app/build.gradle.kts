@@ -14,8 +14,8 @@ android {
         applicationId = "com.windtree.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = (project.findProperty("WINDTREE_VERSION_CODE") as? String)?.toIntOrNull() ?: 5
-        versionName = (project.findProperty("WINDTREE_VERSION_NAME") as? String) ?: "1.0.4"
+        versionCode = (project.findProperty("WINDTREE_VERSION_CODE") as? String)?.toIntOrNull() ?: 6
+        versionName = (project.findProperty("WINDTREE_VERSION_NAME") as? String) ?: "1.0.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

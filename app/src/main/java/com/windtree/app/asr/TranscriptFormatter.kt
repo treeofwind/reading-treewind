@@ -22,6 +22,7 @@ object TranscriptFormatter {
         val cleaned = rawCues
             .map { it.copy(text = it.text.replace(Regex("\\s+"), " ").trim()) }
             .filter { it.text.isNotEmpty() }
+            .sortedBy { it.startMs }
 
         if (cleaned.isEmpty()) return emptyList()
 
@@ -153,22 +154,21 @@ object TranscriptFormatter {
 
     fun findActiveSegmentIndex(segments: List<TranscriptSegmentEntity>, positionMs: Long): Int {
         if (segments.isEmpty()) return -1
+        if (positionMs < segments.first().startMs) return 0
+        // Upper-bound binary search: find the last segment whose startMs <= positionMs
         var low = 0
         var high = segments.lastIndex
-        var candidate = -1
+        var result = 0
         while (low <= high) {
             val mid = (low + high) ushr 1
-            val seg = segments[mid]
-            if (positionMs < seg.startMs) {
-                high = mid - 1
-            } else if (positionMs > seg.endMs) {
-                candidate = mid
+            if (segments[mid].startMs <= positionMs) {
+                result = mid
                 low = mid + 1
             } else {
-                return mid
+                high = mid - 1
             }
         }
-        return candidate.coerceAtLeast(0)
+        return result
     }
 
     fun exportAsNovelText(title: String, segments: List<TranscriptSegmentEntity>): String {

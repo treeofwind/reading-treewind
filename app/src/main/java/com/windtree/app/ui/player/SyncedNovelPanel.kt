@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -91,18 +92,26 @@ fun SyncedNovelPanel(
         TranscriptFormatter.findActiveSegmentIndex(segments, currentPositionMs)
     }
 
-    // Pause auto-follow when user drags manually to read freely like a novel
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress && autoFollow) {
+    // Only pause auto-follow when the USER physically drags the list (not during programmatic auto-scroll!)
+    val isUserDragging by listState.interactionSource.collectIsDraggedAsState()
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging && autoFollow) {
             autoFollow = false
         }
     }
 
-    // Smooth auto-scroll to active spoken sentence
-    LaunchedEffect(activeIndex, autoFollow) {
-        if (autoFollow && activeIndex in segments.indices && !listState.isScrollInProgress) {
-            val target = (activeIndex - 2).coerceAtLeast(0)
-            listState.animateScrollToItem(target)
+    // Auto-scroll to active spoken sentence (instant jump on far seek/open, smooth animate on step advance)
+    LaunchedEffect(item.id, segments.size, activeIndex, autoFollow) {
+        if (autoFollow && activeIndex in segments.indices && !isUserDragging) {
+            // LazyColumn item 0 is the header, so segment `activeIndex` is at layout index `activeIndex + 1`.
+            // Scrolling to `activeIndex` keeps 1 sentence of context above the active highlighted sentence.
+            val target = activeIndex.coerceAtLeast(0)
+            val distance = kotlin.math.abs(listState.firstVisibleItemIndex - target)
+            if (distance > 12) {
+                listState.scrollToItem(target)
+            } else {
+                listState.animateScrollToItem(target)
+            }
         }
     }
 
@@ -355,7 +364,13 @@ fun SyncedNovelPanel(
                             .clickable {
                                 autoFollow = true
                                 scope.launch {
-                                    listState.animateScrollToItem((activeIndex - 2).coerceAtLeast(0))
+                                    val target = activeIndex.coerceAtLeast(0)
+                                    val distance = kotlin.math.abs(listState.firstVisibleItemIndex - target)
+                                    if (distance > 12) {
+                                        listState.scrollToItem(target)
+                                    } else {
+                                        listState.animateScrollToItem(target)
+                                    }
                                 }
                             }
                     ) {

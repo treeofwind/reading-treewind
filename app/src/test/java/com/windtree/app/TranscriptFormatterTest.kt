@@ -74,4 +74,20 @@ class TranscriptFormatterTest {
         assertEquals(68_000L, cues[1].startMs)
         assertEquals(75_000L, cues[2].startMs)
     }
+
+    @Test
+    fun activeSegmentHandlesOverlappingAndGapTimestamps() {
+        val raw = listOf(
+            RawTranscriptCue(5000L, 9000L, "第二句"),
+            RawTranscriptCue(1000L, 6000L, "第一句（与第二句略重叠）"),
+            RawTranscriptCue(12000L, 15000L, "第三句（中间有静音间隔）")
+        )
+        val segments = TranscriptFormatter.formatToNovelSegments("b1", "i1", raw)
+        assertEquals("第一句（与第二句略重叠）", segments[0].text)
+        assertEquals(0, TranscriptFormatter.findActiveSegmentIndex(segments, 500L))
+        assertEquals(0, TranscriptFormatter.findActiveSegmentIndex(segments, 4500L))
+        assertEquals(1, TranscriptFormatter.findActiveSegmentIndex(segments, 5500L))
+        assertEquals(1, TranscriptFormatter.findActiveSegmentIndex(segments, 10_500L))
+        assertEquals(2, TranscriptFormatter.findActiveSegmentIndex(segments, 13_000L))
+    }
 }
